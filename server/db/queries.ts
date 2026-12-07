@@ -1042,28 +1042,180 @@ export function reopenNodeById(
   return runReopen();
 }
 
+function cascadeStartToDescendants(
+  projectId: string,
+  rootNodeId: string,
+  now: string,
+  database: Database = db
+): number {
+  const selectStmt = database.prepare<
+    { id: string; parent_id: string | null },
+    { $projectId: string; $rootNodeId: string }
+  >(
+    `WITH RECURSIVE descendants(id, depth) AS (
+       SELECT id, 1
+       FROM nodes
+       WHERE parent_id = $rootNodeId AND project_id = $projectId
+       UNION ALL
+       SELECT n.id, d.depth + 1
+       FROM nodes n
+       JOIN descendants d ON n.parent_id = d.id AND n.project_id = $projectId
+       WHERE d.depth < 100
+     )
+     SELECT n.id, n.parent_id
+     FROM nodes n
+     JOIN (SELECT DISTINCT id FROM descendants) d ON n.id = d.id
+     WHERE n.project_id = $projectId AND n.status = 'planned'`
+  );
+
+  const updateStmt = database.prepare<
+    unknown,
+    { $id: string; $projectId: string; $updatedAt: string }
+  >(
+    `UPDATE nodes
+     SET status = 'in_progress',
+         updated_at = $updatedAt
+     WHERE id = $id AND project_id = $projectId`
+  );
+
+  const touchedParents = new Set<string>();
+  let updatedCount = 0;
+
+  try {
+    const planned = selectStmt.all({
+      $projectId: projectId,
+      $rootNodeId: rootNodeId,
+    });
+    updatedCount = planned.length;
+
+    for (const child of planned) {
+      updateStmt.run({
+        $id: child.id,
+        $projectId: projectId,
+        $updatedAt: now,
+      });
+      if (child.parent_id) {
+        touchedParents.add(child.parent_id);
+      }
+    }
+  } finally {
+    selectStmt.finalize();
+    updateStmt.finalize();
+  }
+
+  for (const parentId of touchedParents) {
+    rollupAncestorModuleStatuses(projectId, parentId, database);
+  }
+
+  return updatedCount;
+}
+
+function cascadeSubmitForReviewToDescendants(
+  projectId: string,
+  rootNodeId: string,
+  parentTitle: string,
+  now: string,
+  database: Database = db
+): number {
+  const selectStmt = database.prepare<
+    { id: string; ai_report: string; review_history: string },
+    { $projectId: string; $rootNodeId: string }
+  >(
+    `WITH RECURSIVE descendants(id, depth) AS (
+       SELECT id, 1
+       FROM nodes
+       WHERE parent_id = $rootNodeId AND project_id = $projectId
+       UNION ALL
+       SELECT n.id, d.depth + 1
+       FROM nodes n
+       JOIN descendants d ON n.parent_id = d.id AND n.project_id = $projectId
+       WHERE d.depth < 100
+     )
+     SELECT n.id, n.ai_report, n.review_history
+     FROM nodes n
+     JOIN (SELECT DISTINCT id FROM descendants) d ON n.id = d.id
+     WHERE n.project_id = $projectId AND n.status IN ('planned', 'in_progress')`
+  );
+
+  const updateStmt = database.prepare<
+    unknown,
+    {
+      $id: string;
+      $projectId: string;
+      $aiReport: string;
+      $reviewHistory: string;
+      $updatedAt: string;
+    }
+  >(
+    `UPDATE nodes
+     SET status = 'needs_review',
+         ai_report = $aiReport,
+         human_feedback = '',
+         review_history = $reviewHistory,
+         updated_at = $updatedAt
+     WHERE id = $id AND project_id = $projectId`
+  );
+
+  try {
+    const eligible = selectStmt.all({
+      $projectId: projectId,
+      $rootNodeId: rootNodeId,
+    });
+    const cascadeNote = `Submitted for review via parent "${parentTitle}".`;
+
+    for (const child of eligible) {
+      const history = parseRawReviewHistory(child.review_history);
+      const nextHistory = appendHistoryEntry(history, 'ai_report', cascadeNote, now);
+      const nextAiReport = child.ai_report.trim() ? child.ai_report : cascadeNote;
+
+      updateStmt.run({
+        $id: child.id,
+        $projectId: projectId,
+        $aiReport: nextAiReport,
+        $reviewHistory: JSON.stringify(nextHistory),
+        $updatedAt: now,
+      });
+    }
+
+    return eligible.length;
+  } finally {
+    selectStmt.finalize();
+    updateStmt.finalize();
+  }
+}
+
 export function startNodeExecution(
   projectId: string,
   nodeId: string,
   revisionPlan?: string,
   database: Database = db
-): PlanNode | null {
-  const existing = getNodeById(projectId, nodeId, database);
-  if (!existing) {
-    return null;
-  }
-  const nextHistory = revisionPlan?.trim()
-    ? appendHistoryEntry(existing.review_history, 'ai_plan', revisionPlan)
-    : existing.review_history;
-  return updateNode(
-    projectId,
-    nodeId,
-    {
-      status: 'in_progress',
-      review_history: nextHistory,
-    },
-    database
-  );
+): { node: PlanNode; cascadedCount: number } | null {
+  const runStart = database.transaction((): { node: PlanNode; cascadedCount: number } | null => {
+    const existing = getNodeById(projectId, nodeId, database);
+    if (!existing) {
+      return null;
+    }
+    const now = nowIso();
+    const nextHistory = revisionPlan?.trim()
+      ? appendHistoryEntry(existing.review_history, 'ai_plan', revisionPlan, now)
+      : existing.review_history;
+    updateNode(
+      projectId,
+      nodeId,
+      {
+        status: 'in_progress',
+        review_history: nextHistory,
+      },
+      database
+    );
+    const cascadedCount = cascadeStartToDescendants(projectId, nodeId, now, database);
+    return {
+      node: getNodeById(projectId, nodeId, database)!,
+      cascadedCount,
+    };
+  });
+
+  return runStart();
 }
 
 export function submitNodeForReview(
@@ -1075,42 +1227,59 @@ export function submitNodeForReview(
     checked_items?: string[];
   },
   database: Database = db
-): PlanNode | null {
-  const existing = getNodeById(projectId, nodeId, database);
-  if (!existing) {
-    return null;
-  }
-
-  const targets = new Set(
-    (input.checked_items ?? []).map((entry) => entry.trim().toLowerCase())
-  );
-  const nextChecklist = existing.checklist.map((item, idx) => {
-    if (item.checked) {
-      return item;
+): { node: PlanNode; cascadedCount: number } | null {
+  const runSubmit = database.transaction((): { node: PlanNode; cascadedCount: number } | null => {
+    const existing = getNodeById(projectId, nodeId, database);
+    if (!existing) {
+      return null;
     }
-    const matched =
-      targets.has(String(idx)) || targets.has(item.text.trim().toLowerCase());
-    return matched ? { ...item, checked: true } : item;
+
+    const targets = new Set(
+      (input.checked_items ?? []).map((entry) => entry.trim().toLowerCase())
+    );
+    const nextChecklist = existing.checklist.map((item, idx) => {
+      if (item.checked) {
+        return item;
+      }
+      const matched =
+        targets.has(String(idx)) || targets.has(item.text.trim().toLowerCase());
+      return matched ? { ...item, checked: true } : item;
+    });
+
+    const now = nowIso();
+    let nextHistory = input.revision_plan?.trim()
+      ? appendHistoryEntry(existing.review_history, 'ai_plan', input.revision_plan, now)
+      : existing.review_history;
+    nextHistory = appendHistoryEntry(nextHistory, 'ai_report', input.ai_report, now);
+
+    updateNode(
+      projectId,
+      nodeId,
+      {
+        status: 'needs_review',
+        ai_report: input.ai_report,
+        human_feedback: '',
+        checklist: nextChecklist,
+        review_history: nextHistory,
+      },
+      database
+    );
+
+    const cascadedCount = cascadeSubmitForReviewToDescendants(
+      projectId,
+      nodeId,
+      existing.title,
+      now,
+      database
+    );
+
+    return {
+      node: getNodeById(projectId, nodeId, database)!,
+      cascadedCount,
+    };
   });
 
-  const now = nowIso();
-  let nextHistory = input.revision_plan?.trim()
-    ? appendHistoryEntry(existing.review_history, 'ai_plan', input.revision_plan, now)
-    : existing.review_history;
-  nextHistory = appendHistoryEntry(nextHistory, 'ai_report', input.ai_report, now);
-
-  return updateNode(
-    projectId,
-    nodeId,
-    {
-      status: 'needs_review',
-      ai_report: input.ai_report,
-      human_feedback: '',
-      checklist: nextChecklist,
-      review_history: nextHistory,
-    },
-    database
-  );
+  return runSubmit();
 }
 
 export function deleteNode(

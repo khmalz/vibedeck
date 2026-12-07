@@ -119,7 +119,7 @@ export function registerProjectTools(
     {
       title: 'Start Node',
       description:
-        'Mark a node as in_progress and return its full context including inherited scope_files, rules, and human_feedback.',
+        'Mark a node (and any planned descendants) as in_progress without downgrading needs_review/done children, and return its full context including inherited scope_files, rules, and human_feedback.',
       inputSchema: {
         node_id: z.string().min(1).describe('Node ID to start working on.'),
         revision_plan: z
@@ -137,8 +137,8 @@ export function registerProjectTools(
       },
     },
     async ({ node_id, revision_plan }) => {
-      const updated = startNodeExecution(projectId, node_id, revision_plan, database);
-      if (!updated) {
+      const started = startNodeExecution(projectId, node_id, revision_plan, database);
+      if (!started) {
         return textResult(`Node "${node_id}" not found in project "${projectId}".`, true);
       }
       notifyMutated();
@@ -146,7 +146,11 @@ export function registerProjectTools(
       if (!context) {
         return textResult(`Node "${node_id}" not found in project "${projectId}".`, true);
       }
-      return textResult(formatNodeContext(context));
+      const cascadeNote =
+        started.cascadedCount > 0
+          ? `\n\n> Also moved ${started.cascadedCount} planned child ${started.cascadedCount === 1 ? 'node' : 'nodes'} to \`in_progress\`.`
+          : '';
+      return textResult(`${formatNodeContext(context)}${cascadeNote}`);
     }
   );
 
@@ -155,7 +159,7 @@ export function registerProjectTools(
     {
       title: 'Submit For Review',
       description:
-        'Move a node to needs_review, save an AI completion report, and mark specified checklist items as checked.',
+        'Move a node (and any planned/in_progress descendants) to needs_review without downgrading done children, save an AI completion report, and mark specified checklist items as checked.',
       inputSchema: {
         node_id: z.string().min(1).describe('Node ID to submit for human review.'),
         ai_report: z.string().min(1).describe('Concise Markdown summary of changes and verification.'),
@@ -176,17 +180,17 @@ export function registerProjectTools(
       },
     },
     async ({ node_id, ai_report, revision_plan, checked_items }) => {
-      const updated = submitNodeForReview(
+      const submitted = submitNodeForReview(
         projectId,
         node_id,
         { ai_report, revision_plan, checked_items },
         database
       );
-      if (!updated) {
+      if (!submitted) {
         return textResult(`Node "${node_id}" not found in project "${projectId}".`, true);
       }
       notifyMutated();
-      return textResult(formatSubmitForReviewResult(updated));
+      return textResult(formatSubmitForReviewResult(submitted.node, submitted.cascadedCount));
     }
   );
 

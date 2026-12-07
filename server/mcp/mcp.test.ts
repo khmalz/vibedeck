@@ -389,4 +389,84 @@ describe('MCP Streamable HTTP (/mcp/:projectId)', () => {
     expect(getNodeById(proj.id, subId, testDb)?.status).toBe('done');
     expect(getNodeById(proj.id, rootId, testDb)?.status).toBe('done');
   });
+
+  test('cascades start_node and submit_for_review to eligible descendants without downgrading done or needs_review children', async () => {
+    const proj = createProject({ name: 'Cascade Start & Submit Test' }, testDb);
+
+    const up = await callTool(proj.id, 'upsert_plan', {
+      group_name: 'Phase 1',
+      nodes: [
+        {
+          node_type: 'module',
+          title: 'Root Module',
+          children: [
+            {
+              node_type: 'module',
+              title: 'Sub Module',
+              children: [
+                { node_type: 'task', title: 'Task 1' },
+                { node_type: 'task', title: 'Task 2' },
+                { node_type: 'task', title: 'Task 3' },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(up.isError).toBe(false);
+
+    const rootId = up.text.match(/\(module\) Root Module — id:([^\s]+)/)![1]!;
+    const subId = up.text.match(/\(module\) Sub Module — id:([^\s]+)/)![1]!;
+    const task1Id = up.text.match(/\(task\) Task 1 — id:([^\s]+)/)![1]!;
+    const task2Id = up.text.match(/\(task\) Task 2 — id:([^\s]+)/)![1]!;
+    const task3Id = up.text.match(/\(task\) Task 3 — id:([^\s]+)/)![1]!;
+
+    // Set Task 1 = done, Task 3 = needs_review (with existing report), while Task 2 remains planned
+    approveNodeById(proj.id, task1Id, undefined, testDb);
+    await callTool(proj.id, 'submit_for_review', {
+      node_id: task3Id,
+      ai_report: 'Task 3 already reviewed report.',
+    });
+
+    // Call start_node on Root Module -> moves Root Module, Sub Module, and Task 2 to in_progress; Task 1 stays done; Task 3 stays needs_review
+    const startRes = await callTool(proj.id, 'start_node', { node_id: rootId });
+    expect(startRes.isError).toBe(false);
+    expect(startRes.text).toContain('Also moved 1 planned child node to `in_progress`.');
+
+    expect(getNodeById(proj.id, rootId, testDb)?.status).toBe('in_progress');
+    expect(getNodeById(proj.id, subId, testDb)?.status).toBe('in_progress');
+    expect(getNodeById(proj.id, task2Id, testDb)?.status).toBe('in_progress');
+    expect(getNodeById(proj.id, task1Id, testDb)?.status).toBe('done');
+    expect(getNodeById(proj.id, task3Id, testDb)?.status).toBe('needs_review');
+
+    // Seed pending human_feedback on Task 2 so we verify submit_for_review clears it when parent submits
+    updateNode(proj.id, task2Id, { human_feedback: 'Pending fix note' }, testDb);
+
+    // Call submit_for_review on Root Module -> moves Root Module, Sub Module, Task 2 to needs_review; preserves Task 1 (done) & Task 3's ai_report
+    const submitRes = await callTool(proj.id, 'submit_for_review', {
+      node_id: rootId,
+      ai_report: 'Completed Root Module work.',
+    });
+    expect(submitRes.isError).toBe(false);
+    expect(submitRes.text).toContain('Also moved 2 child nodes to `needs_review`.');
+
+    const rootAfter = getNodeById(proj.id, rootId, testDb)!;
+    const subAfter = getNodeById(proj.id, subId, testDb)!;
+    const task1After = getNodeById(proj.id, task1Id, testDb)!;
+    const task2After = getNodeById(proj.id, task2Id, testDb)!;
+    const task3After = getNodeById(proj.id, task3Id, testDb)!;
+
+    expect(rootAfter.status).toBe('needs_review');
+    expect(subAfter.status).toBe('needs_review');
+    expect(task2After.status).toBe('needs_review');
+    expect(task2After.human_feedback).toBe('');
+    expect(task2After.ai_report).toBe('Submitted for review via parent "Root Module".');
+    expect(task2After.review_history.at(-1)?.type).toBe('ai_report');
+    expect(task2After.review_history.at(-1)?.content).toBe(
+      'Submitted for review via parent "Root Module".'
+    );
+    expect(task1After.status).toBe('done');
+    expect(task3After.status).toBe('needs_review');
+    expect(task3After.ai_report).toBe('Task 3 already reviewed report.');
+  });
 });

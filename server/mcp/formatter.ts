@@ -222,11 +222,17 @@ export function formatUpsertPlanResult(result: UpsertPlanResult): string {
 }
 
 /** Format submit_for_review confirmation as Markdown. */
-export function formatSubmitForReviewResult(node: PlanNode): string {
+export function formatSubmitForReviewResult(node: PlanNode, cascadedCount = 0): string {
   const lines = [
     `# Submitted for Review — ${node.title}`,
     `Node \`${node.id}\` is now \`${node.status}\` and awaiting human verification.`,
   ];
+
+  if (cascadedCount > 0) {
+    lines.push(
+      `Also moved ${cascadedCount} child ${cascadedCount === 1 ? 'node' : 'nodes'} to \`needs_review\`.`
+    );
+  }
 
   if (node.checklist.length > 0) {
     const checkedCount = node.checklist.filter((item) => item.checked).length;
