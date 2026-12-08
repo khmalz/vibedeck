@@ -1465,7 +1465,7 @@ export function exportProjectBundle(
   return {
     format: 'vibedeck-project-export',
     schema_version: 1,
-    app_version: '0.1.3',
+    app_version: '0.1.4',
     exported_at: nowIso(),
     project: tree.project,
     groups: tree.groups,

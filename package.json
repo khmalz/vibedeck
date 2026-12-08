@@ -1,6 +1,6 @@
 {
   "name": "vibedeck",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Self-hosted MCP server and local-first Command Deck UI for AI-assisted coding.",
   "license": "MIT",

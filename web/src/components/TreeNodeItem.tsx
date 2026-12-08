@@ -28,7 +28,7 @@ export const STATUS_META: Record<
   draft: {
     label: 'Draft',
     dot: 'bg-[#A78BFA]',
-    badge: 'border-[#A78BFA]/55 bg-[#A78BFA]/18 text-[#D8B4FE] font-semibold',
+    badge: 'border-[#A78BFA]/35 bg-[#A78BFA]/12 text-[#C4B5FD]',
   },
 };
 
@@ -87,14 +87,10 @@ export function TreeNodeItem({
             onSelectNode(node.id);
           }
         }}
-        className={`group relative flex cursor-pointer items-center justify-between gap-2 rounded-r py-1.5 pr-2.5 pl-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#6384FF] ${
-          node.status === 'draft'
-            ? isSelected
-              ? 'rounded border border-dashed border-[#A78BFA]/70 bg-[#A78BFA]/15'
-              : 'rounded border border-dashed border-[#A78BFA]/45 bg-[#A78BFA]/[0.07] hover:bg-[#A78BFA]/12'
-            : isSelected
-              ? 'border-l-2 border-l-[#6384FF] bg-[#1F242E]'
-              : 'border-l-2 border-l-transparent hover:bg-[#1F242E]/70'
+        className={`group relative flex cursor-pointer items-center justify-between gap-2 rounded-r border-l-2 py-1.5 pr-2.5 pl-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-[#6384FF] ${
+          isSelected
+            ? 'border-l-[#6384FF] bg-[#1F242E]'
+            : 'border-l-transparent hover:bg-[#1F242E]/70'
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
