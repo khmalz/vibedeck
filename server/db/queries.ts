@@ -190,17 +190,32 @@ export function deleteGroup(
   groupId: string,
   database: Database = db
 ): boolean {
-  const result = database
-    .query<unknown, { $id: string; $projectId: string }>(
-      'DELETE FROM groups WHERE id = $id AND project_id = $projectId'
-    )
-    .run({ $id: groupId, $projectId: projectId });
+  const runDelete = database.transaction((): boolean => {
+    const existing = getGroupById(projectId, groupId, database);
+    if (!existing) {
+      return false;
+    }
 
-  if (result.changes > 0) {
-    touchProject(projectId, database);
-    return true;
-  }
-  return false;
+    database
+      .query<unknown, { $projectId: string; $groupId: string }>(
+        'DELETE FROM nodes WHERE project_id = $projectId AND group_id = $groupId'
+      )
+      .run({ $projectId: projectId, $groupId: groupId });
+
+    const result = database
+      .query<unknown, { $id: string; $projectId: string }>(
+        'DELETE FROM groups WHERE id = $id AND project_id = $projectId'
+      )
+      .run({ $id: groupId, $projectId: projectId });
+
+    if (result.changes > 0) {
+      touchProject(projectId, database);
+      return true;
+    }
+    return false;
+  });
+
+  return runDelete();
 }
 
 // ---------------------------------------------------------------------------

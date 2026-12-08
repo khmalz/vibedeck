@@ -100,7 +100,7 @@ afterAll(async () => {
 });
 
 describe('REST API & SSE Live Broadcaster', () => {
-  test('supports REST CRUD, group deletion preserving nodes, review workflow, and project isolation', async () => {
+  test('supports REST CRUD, group deletion cascading to group nodes, review workflow, and project isolation', async () => {
     // 1. Create projects & validation
     const invalidJson = await apiJson<{ error: string }>('/api/projects', {
       method: 'POST',
@@ -232,7 +232,46 @@ describe('REST API & SSE Live Broadcaster', () => {
     expect(approved.status).toBe(200);
     expect(approved.body.node.status).toBe('done');
 
-    // 4. Delete group -> group removed, nodes remain with group_id = null
+    // 4. Delete parent node -> cascades to child node
+    const delNode = await apiJson<{ ok: boolean }>(
+      `/api/projects/${projA.id}/nodes/${parentNode.id}`,
+      { method: 'DELETE' }
+    );
+    expect(delNode.status).toBe(200);
+    const treeAfterNodeDel = await apiJson<ProjectTree>(`/api/projects/${projA.id}/tree`);
+    expect(treeAfterNodeDel.body.nodes).toHaveLength(0);
+
+    // 5. Seed group nodes again, then delete group -> group AND all its nodes are removed (zero ungrouped orphans)
+    const reseed = await apiJson<{ result: { content: Array<{ text: string }> } }>(
+      `/mcp/${projA.id}`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/call',
+          params: {
+            name: 'upsert_plan',
+            arguments: {
+              group_name: 'Phase 1',
+              nodes: [
+                {
+                  node_type: 'module',
+                  title: 'Cascade Module',
+                  children: [{ node_type: 'task', title: 'Cascade Task' }],
+                },
+              ],
+            },
+          },
+        }),
+      }
+    );
+    expect(reseed.status).toBe(200);
+
     const delGroup = await apiJson<{ ok: boolean }>(
       `/api/projects/${projA.id}/groups/${groupA.id}`,
       { method: 'DELETE' }
@@ -241,17 +280,7 @@ describe('REST API & SSE Live Broadcaster', () => {
 
     const treeAfterGroupDel = await apiJson<ProjectTree>(`/api/projects/${projA.id}/tree`);
     expect(treeAfterGroupDel.body.groups).toHaveLength(0);
-    expect(treeAfterGroupDel.body.nodes).toHaveLength(2);
-    expect(treeAfterGroupDel.body.nodes.every((n) => n.group_id === null)).toBe(true);
-
-    // 5. Delete parent node -> cascades to child node
-    const delNode = await apiJson<{ ok: boolean }>(
-      `/api/projects/${projA.id}/nodes/${parentNode.id}`,
-      { method: 'DELETE' }
-    );
-    expect(delNode.status).toBe(200);
-    const treeAfterNodeDel = await apiJson<ProjectTree>(`/api/projects/${projA.id}/tree`);
-    expect(treeAfterNodeDel.body.nodes).toHaveLength(0);
+    expect(treeAfterGroupDel.body.nodes).toHaveLength(0);
 
     // 6. Delete projects & verify 404
     const delProjA = await apiJson<{ ok: boolean }>(`/api/projects/${projA.id}`, {

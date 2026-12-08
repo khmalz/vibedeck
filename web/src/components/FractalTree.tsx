@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -48,6 +48,7 @@ export function FractalTree({
     null
   );
   const [deletingGroupId, setDeletingGroupId] = useState<string | null>(null);
+  const [deleteGroupError, setDeleteGroupError] = useState<string | null>(null);
   const [collapsedNodes, setCollapsedNodes] = useState<Set<string>>(new Set());
   const [collapsedStatusBuckets, setCollapsedStatusBuckets] = useState<
     Set<NodeStatus>
@@ -196,6 +197,22 @@ export function FractalTree({
     }
     return [...parts, ...chain].join(' / ');
   };
+
+  useEffect(() => {
+    if (!confirmDeleteGroupId) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !deletingGroupId) {
+        setConfirmDeleteGroupId(null);
+        setDeleteGroupError(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [confirmDeleteGroupId, deletingGroupId]);
+
+  const confirmDeleteSection = confirmDeleteGroupId
+    ? phaseSections.find((s) => s.id === confirmDeleteGroupId) ?? null
+    : null;
 
   if (!project) {
     return (
@@ -366,47 +383,19 @@ export function FractalTree({
                       <span className="font-mono text-[11px] text-[#8B92A5]">
                         {section.doneCount}/{section.items.length} done
                       </span>
-                      {section.id !== '__ungrouped__' &&
-                        (confirmDeleteGroupId === section.id ? (
-                          <div className="flex items-center gap-1.5 rounded border border-[#E06C75]/40 bg-[#111318] px-2 py-0.5 text-[11px]">
-                            <span className="text-[#8B92A5]">
-                              Nodes stay ungrouped.
-                            </span>
-                            <button
-                              type="button"
-                              disabled={deletingGroupId === section.id}
-                              onClick={() => setConfirmDeleteGroupId(null)}
-                              className="text-[#8B92A5] hover:text-[#E6E8EE]"
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              disabled={deletingGroupId === section.id}
-                              onClick={async () => {
-                                setDeletingGroupId(section.id);
-                                try {
-                                  await onDeleteGroup(section.id);
-                                  setConfirmDeleteGroupId(null);
-                                } finally {
-                                  setDeletingGroupId(null);
-                                }
-                              }}
-                              className="font-medium text-[#E06C75] hover:underline disabled:opacity-50"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            aria-label={`Delete group ${section.name}`}
-                            onClick={() => setConfirmDeleteGroupId(section.id)}
-                            className="rounded p-1 text-[#6E768A] transition-colors hover:bg-[#272B36] hover:text-[#E06C75]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        ))}
+                      {section.id !== '__ungrouped__' && (
+                        <button
+                          type="button"
+                          aria-label={`Delete group ${section.name}`}
+                          onClick={() => {
+                            setDeleteGroupError(null);
+                            setConfirmDeleteGroupId(section.id);
+                          }}
+                          className="rounded p-1 text-[#6E768A] transition-colors hover:bg-[#272B36] hover:text-[#E06C75]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -529,6 +518,107 @@ export function FractalTree({
           </div>
         )}
       </div>
+
+      {confirmDeleteSection !== null && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onClick={() => {
+            if (!deletingGroupId) {
+              setConfirmDeleteGroupId(null);
+              setDeleteGroupError(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-delete-group-title"
+            className="w-full max-w-md rounded-xl border border-[#272B36] bg-[#181B22] p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h3
+              id="confirm-delete-group-title"
+              className="text-sm font-semibold text-[#E6E8EE]"
+            >
+              Delete &ldquo;{confirmDeleteSection.name}&rdquo;?
+            </h3>
+            {confirmDeleteSection.items.length > 0 ? (
+              <>
+                <p className="mt-2 text-xs leading-relaxed text-[#8B92A5]">
+                  This will permanently delete this module group and all{' '}
+                  <span className="font-medium text-[#E6E8EE]">
+                    {confirmDeleteSection.items.length}
+                  </span>{' '}
+                  {confirmDeleteSection.items.length === 1 ? 'node' : 'nodes'} inside
+                  it. This action cannot be undone.
+                </p>
+                <ul className="mt-3 max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-[#272B36] bg-[#111318] p-2.5 text-xs text-[#E6E8EE]">
+                  {confirmDeleteSection.items.slice(0, 6).map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate">{item.title}</span>
+                      <span className="shrink-0 font-mono text-[10px] text-[#8B92A5]">
+                        {item.node_type}
+                      </span>
+                    </li>
+                  ))}
+                  {confirmDeleteSection.items.length > 6 && (
+                    <li className="pt-0.5 text-[11px] text-[#8B92A5]">
+                      +{confirmDeleteSection.items.length - 6} more
+                    </li>
+                  )}
+                </ul>
+              </>
+            ) : (
+              <p className="mt-2 text-xs leading-relaxed text-[#8B92A5]">
+                This will permanently delete this empty module group. This action cannot
+                be undone.
+              </p>
+            )}
+            {deleteGroupError && (
+              <p className="mt-2 text-xs text-[#E06C75]">{deleteGroupError}</p>
+            )}
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingGroupId !== null}
+                onClick={() => {
+                  setConfirmDeleteGroupId(null);
+                  setDeleteGroupError(null);
+                }}
+                className="rounded-lg border border-[#272B36] bg-[#1F242E] px-3 py-1.5 text-xs font-medium text-[#E6E8EE] transition-colors hover:bg-[#272B36] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingGroupId !== null}
+                onClick={async () => {
+                  setDeletingGroupId(confirmDeleteSection.id);
+                  setDeleteGroupError(null);
+                  try {
+                    await onDeleteGroup(confirmDeleteSection.id);
+                    setConfirmDeleteGroupId(null);
+                  } catch (err) {
+                    setDeleteGroupError(
+                      err instanceof Error ? err.message : 'Failed to delete group.'
+                    );
+                  } finally {
+                    setDeletingGroupId(null);
+                  }
+                }}
+                className="rounded-lg bg-[#E06C75] px-3 py-1.5 text-xs font-semibold text-[#111318] transition-colors hover:bg-[#ea8088] disabled:opacity-50"
+              >
+                {deletingGroupId === confirmDeleteSection.id
+                  ? 'Deleting...'
+                  : 'Delete group'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

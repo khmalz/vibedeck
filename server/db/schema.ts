@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS groups (
 CREATE TABLE IF NOT EXISTS nodes (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
+  group_id TEXT REFERENCES groups(id) ON DELETE CASCADE,
   parent_id TEXT REFERENCES nodes(id) ON DELETE CASCADE,
   node_type TEXT NOT NULL CHECK (node_type IN ('module', 'task', 'revision')),
   title TEXT NOT NULL,
