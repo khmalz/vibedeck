@@ -27,6 +27,7 @@ const STATUS_BUCKETS: Array<{ status: NodeStatus; title: string }> = [
   { status: 'in_progress', title: 'In Progress' },
   { status: 'needs_review', title: 'Needs Review' },
   { status: 'planned', title: 'Planned' },
+  { status: 'draft', title: 'Draft' },
   { status: 'done', title: 'Done' },
 ];
 
@@ -69,6 +70,7 @@ export function FractalTree({
       in_progress: 0,
       needs_review: 0,
       planned: 0,
+      draft: 0,
       done: 0,
     };
     for (const node of nodes) {
@@ -478,10 +480,14 @@ export function FractalTree({
                               key={node.id}
                               type="button"
                               onClick={() => onSelectNode(node.id)}
-                              className={`flex w-full items-center justify-between gap-3 rounded-r border-l-2 px-2.5 py-2 text-left transition-colors ${
-                                isSelected
-                                  ? 'border-l-[#6384FF] bg-[#1F242E]'
-                                  : 'border-l-transparent hover:bg-[#1F242E]/70'
+                              className={`flex w-full items-center justify-between gap-3 rounded-r px-2.5 py-2 text-left transition-colors ${
+                                node.status === 'draft'
+                                  ? isSelected
+                                    ? 'rounded border border-dashed border-[#A78BFA]/70 bg-[#A78BFA]/15'
+                                    : 'rounded border border-dashed border-[#A78BFA]/45 bg-[#A78BFA]/[0.07] hover:bg-[#A78BFA]/12'
+                                  : isSelected
+                                    ? 'border-l-2 border-l-[#6384FF] bg-[#1F242E]'
+                                    : 'border-l-2 border-l-transparent hover:bg-[#1F242E]/70'
                               }`}
                             >
                               <div className="min-w-0 flex-1">

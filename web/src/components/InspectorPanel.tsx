@@ -690,6 +690,43 @@ export function InspectorPanel({
           </p>
         )}
 
+        {!editing && node.status === 'draft' && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[#A78BFA]/55 bg-[#A78BFA]/10 px-3.5 py-2.5">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#D8B4FE]">
+                <span className="h-2 w-2 rounded-full bg-[#A78BFA]" />
+                <span>Draft · On Hold</span>
+              </div>
+              <p className="mt-0.5 text-[12px] text-[#E6E8EE]/80">
+                Held as a draft — AI agents will skip execution until marked ready.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  const updated = await patchNode(projectId, node.id, {
+                    status: 'planned',
+                  });
+                  onNodeUpdated(updated);
+                } catch (err) {
+                  setError(
+                    err instanceof Error ? err.message : 'Failed to promote draft.'
+                  );
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-[#A78BFA]/55 bg-[#A78BFA]/20 px-2.5 text-[12px] font-medium text-[#E6E8EE] transition-colors hover:bg-[#A78BFA]/30 disabled:opacity-50"
+            >
+              <span>Mark Ready (Planned)</span>
+            </button>
+          </div>
+        )}
+
         {editing ? (
           <div className="mt-4 space-y-3 border-t border-[#272B36] pt-4">
             {node.status === 'in_progress' && (
@@ -1238,9 +1275,11 @@ export function InspectorPanel({
             >
               <MessageSquareWarning className="h-3.5 w-3.5 text-[#E5A93C]" />
               <span>
-                {node.status === 'planned'
-                  ? 'Plan & Process Feedback'
-                  : 'Human Review & Feedback'}
+                {node.status === 'draft'
+                  ? 'Draft Notes & Feedback'
+                  : node.status === 'planned'
+                    ? 'Plan & Process Feedback'
+                    : 'Human Review & Feedback'}
               </span>
             </label>
             <textarea
@@ -1249,9 +1288,11 @@ export function InspectorPanel({
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
               placeholder={
-                node.status === 'planned'
-                  ? 'Feedback or adjustments on the planned approach before the AI calls start_node'
-                  : 'Notes or revision instructions passed back to the AI agent on next start_node / get_node_context'
+                node.status === 'draft'
+                  ? 'Feedback or adjustments on this draft before moving it to Planned'
+                  : node.status === 'planned'
+                    ? 'Feedback or adjustments on the planned approach before the AI calls start_node'
+                    : 'Notes or revision instructions passed back to the AI agent on next start_node / get_node_context'
               }
               className="w-full rounded border border-[#272B36] bg-[#111318] px-3 py-2 text-[13px] text-[#E6E8EE] placeholder-[#6E768A] focus:border-[#6384FF] focus:outline-none"
             />

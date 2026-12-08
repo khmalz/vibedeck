@@ -1,6 +1,6 @@
 export type NodeType = 'module' | 'task' | 'revision';
 
-export type NodeStatus = 'planned' | 'in_progress' | 'needs_review' | 'done';
+export type NodeStatus = 'draft' | 'planned' | 'in_progress' | 'needs_review' | 'done';
 
 export interface ChecklistItem {
   text: string;

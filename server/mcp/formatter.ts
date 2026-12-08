@@ -33,8 +33,9 @@ function renderSubtree(
       node.node_type === 'module' && children.length > 0
         ? ` (${children.filter((c) => c.status === 'done').length}/${children.length} done)`
         : '';
+    const statusTag = node.status === 'draft' ? 'draft · ON HOLD' : node.status;
     lines.push(
-      `${indent}- [${node.status}] (${node.node_type}) ${node.title}${progressSuffix} — id:${node.id}`
+      `${indent}- [${statusTag}] (${node.node_type}) ${node.title}${progressSuffix} — id:${node.id}`
     );
 
     for (const child of children) {
@@ -115,6 +116,13 @@ export function formatNodeContext(data: NodeWithAncestors): string {
     `# ${node.title}`,
     `ID: \`${node.id}\` | Type: \`${node.node_type}\` | Status: \`${node.status}\``,
   ];
+
+  if (node.status === 'draft') {
+    lines.push(
+      '',
+      '> **DRAFT (ON HOLD):** This node is a draft and should remain on hold until promoted to `planned` or explicitly requested by the user.'
+    );
+  }
 
   if (ancestors.length > 0) {
     const pathNames = [...ancestors.map((a) => a.title), node.title].join(' > ');

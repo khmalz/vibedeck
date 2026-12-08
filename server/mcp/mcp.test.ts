@@ -469,4 +469,68 @@ describe('MCP Streamable HTTP (/mcp/:projectId)', () => {
     expect(task3After.status).toBe('needs_review');
     expect(task3After.ai_report).toBe('Task 3 already reviewed report.');
   });
+
+  test('supports draft status in upsert_plan, tree/context hold warnings, and excludes drafts from parent cascades', async () => {
+    const proj = createProject({ name: 'Draft Hold Test' }, testDb);
+
+    const up = await callTool(proj.id, 'upsert_plan', {
+      group_name: 'Phase 1',
+      nodes: [
+        {
+          node_type: 'module',
+          title: 'Main Module',
+          children: [
+            { node_type: 'task', title: 'Ready Task' },
+            {
+              node_type: 'module',
+              title: 'Draft Submodule',
+              status: 'draft',
+              children: [{ node_type: 'task', title: 'Draft Child Task' }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(up.isError).toBe(false);
+
+    const mainId = up.text.match(/\(module\) Main Module — id:([^\s]+)/)![1]!;
+    const readyId = up.text.match(/\(task\) Ready Task — id:([^\s]+)/)![1]!;
+    const draftSubId = up.text.match(/\(module\) Draft Submodule — id:([^\s]+)/)![1]!;
+    const draftChildId = up.text.match(/\(task\) Draft Child Task — id:([^\s]+)/)![1]!;
+
+    expect(getNodeById(proj.id, draftSubId, testDb)?.status).toBe('draft');
+    expect(getNodeById(proj.id, draftChildId, testDb)?.status).toBe('draft');
+    // Mix of planned + draft under Main Module -> Main Module resolves to 'planned'
+    expect(getNodeById(proj.id, mainId, testDb)?.status).toBe('planned');
+
+    const treeAll = await callTool(proj.id, 'get_project_tree', {});
+    expect(treeAll.text).toContain('[draft · ON HOLD] (module) Draft Submodule');
+    expect(treeAll.text).toContain('[draft · ON HOLD] (task) Draft Child Task');
+
+    const treeDrafts = await callTool(proj.id, 'get_project_tree', {
+      status_filter: 'draft',
+    });
+    expect(treeDrafts.text).toContain('Draft Submodule');
+    expect(treeDrafts.text).toContain('Draft Child Task');
+    expect(treeDrafts.text).not.toContain('Ready Task');
+
+    const draftCtx = await callTool(proj.id, 'get_node_context', {
+      node_id: draftChildId,
+    });
+    expect(draftCtx.text).toContain('**DRAFT (ON HOLD):**');
+
+    // start_node & submit_for_review on Main Module move Ready Task, leaving Draft Submodule & Draft Child Task untouched
+    await callTool(proj.id, 'start_node', { node_id: mainId });
+    expect(getNodeById(proj.id, readyId, testDb)?.status).toBe('in_progress');
+    expect(getNodeById(proj.id, draftSubId, testDb)?.status).toBe('draft');
+    expect(getNodeById(proj.id, draftChildId, testDb)?.status).toBe('draft');
+
+    await callTool(proj.id, 'submit_for_review', {
+      node_id: mainId,
+      ai_report: 'Ready Task finished.',
+    });
+    expect(getNodeById(proj.id, readyId, testDb)?.status).toBe('needs_review');
+    expect(getNodeById(proj.id, draftSubId, testDb)?.status).toBe('draft');
+    expect(getNodeById(proj.id, draftChildId, testDb)?.status).toBe('draft');
+  });
 });

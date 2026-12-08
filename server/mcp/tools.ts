@@ -49,7 +49,7 @@ export function registerProjectTools(
       description: 'Get the project summary, groups, and hierarchical plan tree with node IDs and statuses.',
       inputSchema: {
         status_filter: NodeStatusSchema.optional().describe(
-          'Optional status filter (planned, in_progress, needs_review, done).'
+          'Optional status filter (draft, planned, in_progress, needs_review, done).'
         ),
       },
       annotations: {
@@ -98,7 +98,7 @@ export function registerProjectTools(
     {
       title: 'Upsert Plan',
       description:
-        'Create or update a grouped hierarchical plan (module -> submodule -> task) inside a single transaction. Put each node\'s goal and step-by-step process in `description`.',
+        'Create or update a grouped hierarchical plan (module -> submodule -> task) inside a single transaction. Put each node\'s goal and step-by-step process in `description`. Use status: "draft" on tentative nodes to keep them on hold before execution.',
       inputSchema: UpsertPlanInputSchema,
       annotations: {
         readOnlyHint: false,

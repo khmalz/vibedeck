@@ -4,6 +4,7 @@ export const NodeTypeSchema = z.enum(['module', 'task', 'revision']);
 export type NodeType = z.infer<typeof NodeTypeSchema>;
 
 export const NodeStatusSchema = z.enum([
+  'draft',
   'planned',
   'in_progress',
   'needs_review',
@@ -108,6 +109,7 @@ export interface UpsertPlanNodeInput {
   node_type: NodeType;
   title: string;
   description?: string;
+  status?: 'draft' | 'planned';
   scope_files?: string[];
   rules?: string;
   checklist?: string[];
@@ -120,6 +122,7 @@ export const UpsertPlanNodeSchema: z.ZodType<UpsertPlanNodeInput> = z.lazy(() =>
     node_type: NodeTypeSchema,
     title: z.string().min(1),
     description: z.string().optional(),
+    status: z.enum(['draft', 'planned']).optional(),
     scope_files: z.array(z.string()).optional(),
     rules: z.string().optional(),
     checklist: z.array(z.string()).optional(),

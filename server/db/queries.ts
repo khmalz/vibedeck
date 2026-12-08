@@ -1361,7 +1361,8 @@ export function upsertPlan(
     const visit = (
       items: UpsertPlanNodeInput[],
       parentId: string | null,
-      nonRevisionDepth: number
+      nonRevisionDepth: number,
+      inheritedStatus?: 'draft'
     ) => {
       items.forEach((item, index) => {
         const nextDepth =
@@ -1370,6 +1371,10 @@ export function upsertPlan(
           maxNonRevisionDepth = nextDepth;
         }
 
+        const effectiveStatus = item.status ?? inheritedStatus;
+        const nextInheritedStatus =
+          effectiveStatus === 'draft' ? 'draft' : undefined;
+
         const existing = item.id
           ? getNodeById(projectId, item.id, database)
           : null;
@@ -1377,7 +1382,7 @@ export function upsertPlan(
         let saved: PlanNode;
         if (existing) {
           const addressedPlanFeedback =
-            existing.status === 'planned' &&
+            (existing.status === 'planned' || existing.status === 'draft') &&
             existing.human_feedback.trim().length > 0 &&
             item.description !== undefined &&
             item.description !== existing.description;
@@ -1394,6 +1399,7 @@ export function upsertPlan(
               node_type: item.node_type,
               title: item.title,
               description: item.description ?? existing.description,
+              ...(item.status !== undefined ? { status: item.status } : {}),
               scope_files: item.scope_files ?? existing.scope_files,
               rules: item.rules ?? existing.rules,
               checklist:
@@ -1416,6 +1422,7 @@ export function upsertPlan(
               node_type: item.node_type,
               title: item.title,
               description: item.description ?? '',
+              status: effectiveStatus ?? 'planned',
               scope_files: item.scope_files ?? [],
               rules: item.rules ?? '',
               checklist: mergeChecklist(item.checklist),
@@ -1427,7 +1434,7 @@ export function upsertPlan(
         }
 
         if (item.children && item.children.length > 0) {
-          visit(item.children, saved.id, nextDepth);
+          visit(item.children, saved.id, nextDepth, nextInheritedStatus);
         }
       });
     };

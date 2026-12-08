@@ -1032,4 +1032,66 @@ describe('REST API & SSE Live Broadcaster', () => {
 
     await apiJson(`/api/projects/${projectId}`, { method: 'DELETE' });
   });
+
+  test('migrates pre-draft SQLite schema safely to allow draft status', () => {
+    const preDraftDbPath = path.join(tempDir, 'pre-draft.db');
+    const preDraftDb = new Database(preDraftDbPath, { create: true, strict: true });
+
+    try {
+      preDraftDb.exec(`
+        CREATE TABLE projects (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          summary TEXT DEFAULT '',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE groups (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE nodes (
+          id TEXT PRIMARY KEY,
+          project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+          group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
+          parent_id TEXT REFERENCES nodes(id) ON DELETE CASCADE,
+          node_type TEXT NOT NULL CHECK (node_type IN ('module', 'task', 'revision')),
+          title TEXT NOT NULL,
+          description TEXT DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned', 'in_progress', 'needs_review', 'done')),
+          previous_status TEXT DEFAULT NULL CHECK (previous_status IS NULL OR previous_status IN ('planned', 'in_progress', 'needs_review')),
+          scope_files TEXT NOT NULL DEFAULT '[]',
+          rules TEXT DEFAULT '',
+          checklist TEXT NOT NULL DEFAULT '[]',
+          ai_report TEXT DEFAULT '',
+          human_feedback TEXT DEFAULT '',
+          review_history TEXT NOT NULL DEFAULT '[]',
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+      preDraftDb.run(
+        `INSERT INTO projects (id, name, summary, created_at, updated_at) VALUES ('p-draft', 'Draft Mig Project', '', '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')`
+      );
+      preDraftDb.run(
+        `INSERT INTO nodes (id, project_id, node_type, title, status, sort_order, created_at, updated_at)
+         VALUES ('n-existing', 'p-draft', 'task', 'Existing Task', 'planned', 0, '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')`
+      );
+
+      initSchema(preDraftDb);
+      initSchema(preDraftDb);
+
+      preDraftDb.run(
+        `UPDATE nodes SET status = 'draft' WHERE id = 'n-existing' AND project_id = 'p-draft'`
+      );
+      const updated = getNodeById('p-draft', 'n-existing', preDraftDb)!;
+      expect(updated.status).toBe('draft');
+    } finally {
+      preDraftDb.close(false);
+    }
+  });
 });
