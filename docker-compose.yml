@@ -1,0 +1,12 @@
+services:
+  vibedeck:
+    build: .
+    ports:
+      - "${PORT:-3333}:3333"
+    environment:
+      - PORT=3333
+      - VIBEDECK_DB_PATH=/data/vibedeck.db
+    volumes:
+      # Replace ./data with any host directory to customize SQLite storage
+      - ./data:/data
+    restart: unless-stopped

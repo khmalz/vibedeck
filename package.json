@@ -2,6 +2,29 @@
   "name": "vibedeck",
   "version": "0.1.3",
   "private": true,
+  "description": "Self-hosted MCP server and local-first Command Deck UI for AI-assisted coding.",
+  "license": "MIT",
+  "homepage": "https://github.com/khmalz/vibedeck#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/khmalz/vibedeck.git"
+  },
+  "bugs": {
+    "url": "https://github.com/khmalz/vibedeck/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "coding-assistant",
+    "task-management",
+    "bun",
+    "hono",
+    "sqlite"
+  ],
+  "engines": {
+    "bun": ">=1.4.0"
+  },
   "type": "module",
   "scripts": {
     "dev:server": "bun --watch server/index.ts",
