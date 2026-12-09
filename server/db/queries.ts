@@ -59,8 +59,8 @@ export function listProjects(database: Database = db): Project[] {
 export function getProjectById(projectId: string, database: Database = db): Project | null {
   return (
     database
-      .query<Project, { $id: string }>('SELECT * FROM projects WHERE id = $id')
-      .get({ $id: projectId }) ?? null
+      .query<Project, { id: string }>('SELECT * FROM projects WHERE id = $id')
+      .get({ id: projectId }) ?? null
   );
 }
 
@@ -73,16 +73,16 @@ export function createProject(
   const summary = input.summary ?? '';
 
   database
-    .query<unknown, { $id: string; $name: string; $summary: string; $createdAt: string; $updatedAt: string }>(
+    .query<unknown, { id: string; name: string; summary: string; createdAt: string; updatedAt: string }>(
       `INSERT INTO projects (id, name, summary, created_at, updated_at)
        VALUES ($id, $name, $summary, $createdAt, $updatedAt)`
     )
     .run({
-      $id: id,
-      $name: input.name,
-      $summary: summary,
-      $createdAt: now,
-      $updatedAt: now,
+      id: id,
+      name: input.name,
+      summary: summary,
+      createdAt: now,
+      updatedAt: now,
     });
 
   return getProjectById(id, database)!;
@@ -90,17 +90,17 @@ export function createProject(
 
 export function deleteProject(projectId: string, database: Database = db): boolean {
   const result = database
-    .query<unknown, { $id: string }>('DELETE FROM projects WHERE id = $id')
-    .run({ $id: projectId });
+    .query<unknown, { id: string }>('DELETE FROM projects WHERE id = $id')
+    .run({ id: projectId });
   return result.changes > 0;
 }
 
 export function touchProject(projectId: string, database: Database = db): void {
   database
-    .query<unknown, { $id: string; $updatedAt: string }>(
+    .query<unknown, { id: string; updatedAt: string }>(
       'UPDATE projects SET updated_at = $updatedAt WHERE id = $id'
     )
-    .run({ $id: projectId, $updatedAt: nowIso() });
+    .run({ id: projectId, updatedAt: nowIso() });
 }
 
 // ---------------------------------------------------------------------------
@@ -109,10 +109,10 @@ export function touchProject(projectId: string, database: Database = db): void {
 
 export function listGroupsByProject(projectId: string, database: Database = db): Group[] {
   return database
-    .query<Group, { $projectId: string }>(
+    .query<Group, { projectId: string }>(
       'SELECT * FROM groups WHERE project_id = $projectId ORDER BY sort_order ASC, created_at ASC'
     )
-    .all({ $projectId: projectId });
+    .all({ projectId: projectId });
 }
 
 export function getGroupById(
@@ -122,10 +122,10 @@ export function getGroupById(
 ): Group | null {
   return (
     database
-      .query<Group, { $id: string; $projectId: string }>(
+      .query<Group, { id: string; projectId: string }>(
         'SELECT * FROM groups WHERE id = $id AND project_id = $projectId'
       )
-      .get({ $id: groupId, $projectId: projectId }) ?? null
+      .get({ id: groupId, projectId: projectId }) ?? null
   );
 }
 
@@ -140,27 +140,27 @@ export function createGroup(
   let sortOrder = input.sort_order;
   if (sortOrder === undefined) {
     const row = database
-      .query<{ next_order: number }, { $projectId: string }>(
+      .query<{ next_order: number }, { projectId: string }>(
         'SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order FROM groups WHERE project_id = $projectId'
       )
-      .get({ $projectId: projectId });
+      .get({ projectId: projectId });
     sortOrder = row?.next_order ?? 0;
   }
 
   database
     .query<
       unknown,
-      { $id: string; $projectId: string; $name: string; $sortOrder: number; $createdAt: string }
+      { id: string; projectId: string; name: string; sortOrder: number; createdAt: string }
     >(
       `INSERT INTO groups (id, project_id, name, sort_order, created_at)
        VALUES ($id, $projectId, $name, $sortOrder, $createdAt)`
     )
     .run({
-      $id: id,
-      $projectId: projectId,
-      $name: input.name,
-      $sortOrder: sortOrder,
-      $createdAt: now,
+      id: id,
+      projectId: projectId,
+      name: input.name,
+      sortOrder: sortOrder,
+      createdAt: now,
     });
 
   touchProject(projectId, database);
@@ -173,10 +173,10 @@ export function findOrCreateGroupByName(
   database: Database = db
 ): Group {
   const existing = database
-    .query<Group, { $projectId: string; $name: string }>(
+    .query<Group, { projectId: string; name: string }>(
       'SELECT * FROM groups WHERE project_id = $projectId AND name = $name LIMIT 1'
     )
-    .get({ $projectId: projectId, $name: name });
+    .get({ projectId: projectId, name: name });
 
   if (existing) {
     return existing;
@@ -197,16 +197,16 @@ export function deleteGroup(
     }
 
     database
-      .query<unknown, { $projectId: string; $groupId: string }>(
+      .query<unknown, { projectId: string; groupId: string }>(
         'DELETE FROM nodes WHERE project_id = $projectId AND group_id = $groupId'
       )
-      .run({ $projectId: projectId, $groupId: groupId });
+      .run({ projectId: projectId, groupId: groupId });
 
     const result = database
-      .query<unknown, { $id: string; $projectId: string }>(
+      .query<unknown, { id: string; projectId: string }>(
         'DELETE FROM groups WHERE id = $id AND project_id = $projectId'
       )
-      .run({ $id: groupId, $projectId: projectId });
+      .run({ id: groupId, projectId: projectId });
 
     if (result.changes > 0) {
       touchProject(projectId, database);
@@ -229,22 +229,22 @@ export function listNodesByProject(
 ): PlanNode[] {
   if (statusFilter) {
     const rows = database
-      .query<NodeRow, { $projectId: string; $status: NodeStatus }>(
+      .query<NodeRow, { projectId: string; status: NodeStatus }>(
         `SELECT * FROM nodes
          WHERE project_id = $projectId AND status = $status
          ORDER BY sort_order ASC, created_at ASC`
       )
-      .all({ $projectId: projectId, $status: statusFilter });
+      .all({ projectId: projectId, status: statusFilter });
     return rows.map(parseNodeRow);
   }
 
   const rows = database
-    .query<NodeRow, { $projectId: string }>(
+    .query<NodeRow, { projectId: string }>(
       `SELECT * FROM nodes
        WHERE project_id = $projectId
        ORDER BY sort_order ASC, created_at ASC`
     )
-    .all({ $projectId: projectId });
+    .all({ projectId: projectId });
   return rows.map(parseNodeRow);
 }
 
@@ -270,10 +270,10 @@ export function getNodeById(
   database: Database = db
 ): PlanNode | null {
   const row = database
-    .query<NodeRow, { $id: string; $projectId: string }>(
+    .query<NodeRow, { id: string; projectId: string }>(
       'SELECT * FROM nodes WHERE id = $id AND project_id = $projectId'
     )
-    .get({ $id: nodeId, $projectId: projectId });
+    .get({ id: nodeId, projectId: projectId });
 
   return row ? parseNodeRow(row) : null;
 }
@@ -290,7 +290,7 @@ export function getNodeWithAncestors(
   type LineageRow = NodeRow & { depth: number };
 
   const rows = database
-    .query<LineageRow, { $nodeId: string; $projectId: string }>(
+    .query<LineageRow, { nodeId: string; projectId: string }>(
       `WITH RECURSIVE lineage AS (
          SELECT *, 0 AS depth
          FROM nodes
@@ -308,7 +308,7 @@ export function getNodeWithAncestors(
        FROM lineage
        ORDER BY depth DESC`
     )
-    .all({ $nodeId: nodeId, $projectId: projectId });
+    .all({ nodeId: nodeId, projectId: projectId });
 
   if (rows.length === 0) {
     return null;
@@ -351,19 +351,19 @@ export function createNode(
     const row =
       input.parent_id !== undefined && input.parent_id !== null
         ? database
-            .query<{ next_order: number }, { $projectId: string; $parentId: string }>(
+            .query<{ next_order: number }, { projectId: string; parentId: string }>(
               `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order
                FROM nodes
                WHERE project_id = $projectId AND parent_id = $parentId`
             )
-            .get({ $projectId: projectId, $parentId: input.parent_id })
+            .get({ projectId: projectId, parentId: input.parent_id })
         : database
-            .query<{ next_order: number }, { $projectId: string }>(
+            .query<{ next_order: number }, { projectId: string }>(
               `SELECT COALESCE(MAX(sort_order), -1) + 1 AS next_order
                FROM nodes
                WHERE project_id = $projectId AND parent_id IS NULL`
             )
-            .get({ $projectId: projectId });
+            .get({ projectId: projectId });
     sortOrder = row?.next_order ?? 0;
   }
 
@@ -371,23 +371,23 @@ export function createNode(
     .query<
       unknown,
       {
-        $id: string;
-        $projectId: string;
-        $groupId: string | null;
-        $parentId: string | null;
-        $nodeType: NodeType;
-        $title: string;
-        $description: string;
-        $status: NodeStatus;
-        $scopeFiles: string;
-        $rules: string;
-        $checklist: string;
-        $aiReport: string;
-        $humanFeedback: string;
-        $reviewHistory: string;
-        $sortOrder: number;
-        $createdAt: string;
-        $updatedAt: string;
+        id: string;
+        projectId: string;
+        groupId: string | null;
+        parentId: string | null;
+        nodeType: NodeType;
+        title: string;
+        description: string;
+        status: NodeStatus;
+        scopeFiles: string;
+        rules: string;
+        checklist: string;
+        aiReport: string;
+        humanFeedback: string;
+        reviewHistory: string;
+        sortOrder: number;
+        createdAt: string;
+        updatedAt: string;
       }
     >(
       `INSERT INTO nodes (
@@ -401,23 +401,23 @@ export function createNode(
        )`
     )
     .run({
-      $id: id,
-      $projectId: projectId,
-      $groupId: input.group_id ?? null,
-      $parentId: input.parent_id ?? null,
-      $nodeType: input.node_type,
-      $title: input.title,
-      $description: input.description ?? '',
-      $status: input.status ?? 'planned',
-      $scopeFiles: JSON.stringify(input.scope_files ?? []),
-      $rules: input.rules ?? '',
-      $checklist: JSON.stringify(input.checklist ?? []),
-      $aiReport: input.ai_report ?? '',
-      $humanFeedback: input.human_feedback ?? '',
-      $reviewHistory: JSON.stringify(input.review_history ?? []),
-      $sortOrder: sortOrder,
-      $createdAt: now,
-      $updatedAt: now,
+      id: id,
+      projectId: projectId,
+      groupId: input.group_id ?? null,
+      parentId: input.parent_id ?? null,
+      nodeType: input.node_type,
+      title: input.title,
+      description: input.description ?? '',
+      status: input.status ?? 'planned',
+      scopeFiles: JSON.stringify(input.scope_files ?? []),
+      rules: input.rules ?? '',
+      checklist: JSON.stringify(input.checklist ?? []),
+      aiReport: input.ai_report ?? '',
+      humanFeedback: input.human_feedback ?? '',
+      reviewHistory: JSON.stringify(input.review_history ?? []),
+      sortOrder: sortOrder,
+      createdAt: now,
+      updatedAt: now,
     });
 
   if (input.parent_id) {
@@ -461,7 +461,7 @@ function cascadeDoneToDescendants(
 ): void {
   const selectStmt = database.prepare<
     { id: string; status: NodeStatus; review_history: string },
-    { $projectId: string; $rootNodeId: string }
+    { projectId: string; rootNodeId: string }
   >(
     `WITH RECURSIVE descendants(id, depth) AS (
        SELECT id, 1
@@ -482,11 +482,11 @@ function cascadeDoneToDescendants(
   const updateStmt = database.prepare<
     unknown,
     {
-      $id: string;
-      $projectId: string;
-      $previousStatus: NodeStatus;
-      $reviewHistory: string;
-      $updatedAt: string;
+      id: string;
+      projectId: string;
+      previousStatus: NodeStatus;
+      reviewHistory: string;
+      updatedAt: string;
     }
   >(
     `UPDATE nodes
@@ -500,8 +500,8 @@ function cascadeDoneToDescendants(
 
   try {
     const unfinished = selectStmt.all({
-      $projectId: projectId,
-      $rootNodeId: rootNodeId,
+      projectId: projectId,
+      rootNodeId: rootNodeId,
     });
 
     for (const child of unfinished) {
@@ -514,11 +514,11 @@ function cascadeDoneToDescendants(
       );
 
       updateStmt.run({
-        $id: child.id,
-        $projectId: projectId,
-        $previousStatus: child.status,
-        $reviewHistory: JSON.stringify(nextHistory),
-        $updatedAt: now,
+        id: child.id,
+        projectId: projectId,
+        previousStatus: child.status,
+        reviewHistory: JSON.stringify(nextHistory),
+        updatedAt: now,
       });
     }
   } finally {
@@ -569,23 +569,23 @@ export function updateNode(
       .query<
         unknown,
         {
-          $id: string;
-          $projectId: string;
-          $groupId: string | null;
-          $parentId: string | null;
-          $nodeType: NodeType;
-          $title: string;
-          $description: string;
-          $status: NodeStatus;
-          $previousStatus: NodeStatus | null;
-          $scopeFiles: string;
-          $rules: string;
-          $checklist: string;
-          $aiReport: string;
-          $humanFeedback: string;
-          $reviewHistory: string;
-          $sortOrder: number;
-          $updatedAt: string;
+          id: string;
+          projectId: string;
+          groupId: string | null;
+          parentId: string | null;
+          nodeType: NodeType;
+          title: string;
+          description: string;
+          status: NodeStatus;
+          previousStatus: NodeStatus | null;
+          scopeFiles: string;
+          rules: string;
+          checklist: string;
+          aiReport: string;
+          humanFeedback: string;
+          reviewHistory: string;
+          sortOrder: number;
+          updatedAt: string;
         }
       >(
         `UPDATE nodes SET
@@ -607,23 +607,23 @@ export function updateNode(
          WHERE id = $id AND project_id = $projectId`
       )
       .run({
-        $id: nodeId,
-        $projectId: projectId,
-        $groupId: patch.group_id !== undefined ? patch.group_id : existing.group_id,
-        $parentId: patch.parent_id !== undefined ? patch.parent_id : existing.parent_id,
-        $nodeType: patch.node_type ?? existing.node_type,
-        $title: patch.title ?? existing.title,
-        $description: patch.description ?? existing.description,
-        $status: nextStatus,
-        $previousStatus: nextPreviousStatus,
-        $scopeFiles: JSON.stringify(patch.scope_files ?? existing.scope_files),
-        $rules: patch.rules ?? existing.rules,
-        $checklist: JSON.stringify(patch.checklist ?? existing.checklist),
-        $aiReport: patch.ai_report ?? existing.ai_report,
-        $humanFeedback: patch.human_feedback ?? existing.human_feedback,
-        $reviewHistory: JSON.stringify(nextHistory),
-        $sortOrder: patch.sort_order ?? existing.sort_order,
-        $updatedAt: now,
+        id: nodeId,
+        projectId: projectId,
+        groupId: patch.group_id !== undefined ? patch.group_id : existing.group_id,
+        parentId: patch.parent_id !== undefined ? patch.parent_id : existing.parent_id,
+        nodeType: patch.node_type ?? existing.node_type,
+        title: patch.title ?? existing.title,
+        description: patch.description ?? existing.description,
+        status: nextStatus,
+        previousStatus: nextPreviousStatus,
+        scopeFiles: JSON.stringify(patch.scope_files ?? existing.scope_files),
+        rules: patch.rules ?? existing.rules,
+        checklist: JSON.stringify(patch.checklist ?? existing.checklist),
+        aiReport: patch.ai_report ?? existing.ai_report,
+        humanFeedback: patch.human_feedback ?? existing.human_feedback,
+        reviewHistory: JSON.stringify(nextHistory),
+        sortOrder: patch.sort_order ?? existing.sort_order,
+        updatedAt: now,
       });
 
     if (patch.status === 'done') {
@@ -665,10 +665,10 @@ export function rollupAncestorModuleStatuses(
 
     if (parent.node_type === 'module') {
       const childRows = database
-        .query<{ status: NodeStatus }, { $projectId: string; $parentId: string }>(
+        .query<{ status: NodeStatus }, { projectId: string; parentId: string }>(
           'SELECT status FROM nodes WHERE project_id = $projectId AND parent_id = $parentId'
         )
-        .all({ $projectId: projectId, $parentId: parent.id });
+        .all({ projectId: projectId, parentId: parent.id });
 
       if (childRows.length > 0) {
         const derived = deriveModuleStatus(childRows.map((r) => r.status));
@@ -676,17 +676,17 @@ export function rollupAncestorModuleStatuses(
           database
             .query<
               unknown,
-              { $id: string; $projectId: string; $status: NodeStatus; $updatedAt: string }
+              { id: string; projectId: string; status: NodeStatus; updatedAt: string }
             >(
               `UPDATE nodes
                SET status = $status, updated_at = $updatedAt
                WHERE id = $id AND project_id = $projectId`
             )
             .run({
-              $id: parent.id,
-              $projectId: projectId,
-              $status: derived,
-              $updatedAt: nowIso(),
+              id: parent.id,
+              projectId: projectId,
+              status: derived,
+              updatedAt: nowIso(),
             });
         }
       }
@@ -846,7 +846,7 @@ export function reopenNodeById(
         review_history: string;
         depth: number;
       },
-      { $projectId: string; $rootNodeId: string }
+      { projectId: string; rootNodeId: string }
     >(
       `WITH RECURSIVE descendants(id, depth) AS (
          SELECT id, 1
@@ -868,12 +868,12 @@ export function reopenNodeById(
     const updateRowStmt = database.prepare<
       unknown,
       {
-        $id: string;
-        $projectId: string;
-        $status: NodeStatus;
-        $humanFeedback: string;
-        $reviewHistory: string;
-        $updatedAt: string;
+        id: string;
+        projectId: string;
+        status: NodeStatus;
+        humanFeedback: string;
+        reviewHistory: string;
+        updatedAt: string;
       }
     >(
       `UPDATE nodes
@@ -887,14 +887,14 @@ export function reopenNodeById(
 
     const childStatusStmt = database.prepare<
       { status: NodeStatus },
-      { $projectId: string; $parentId: string }
+      { projectId: string; parentId: string }
     >(
       'SELECT status FROM nodes WHERE project_id = $projectId AND parent_id = $parentId'
     );
 
     const updateModStatusStmt = database.prepare<
       unknown,
-      { $id: string; $projectId: string; $status: NodeStatus; $updatedAt: string }
+      { id: string; projectId: string; status: NodeStatus; updatedAt: string }
     >(
       'UPDATE nodes SET status = $status, updated_at = $updatedAt WHERE id = $id AND project_id = $projectId'
     );
@@ -903,8 +903,8 @@ export function reopenNodeById(
 
     try {
       const descendants = descendantsStmt.all({
-        $projectId: projectId,
-        $rootNodeId: nodeId,
+        projectId: projectId,
+        rootNodeId: nodeId,
       });
 
       const doneDescendants = descendants.filter((d) => d.status === 'done');
@@ -945,12 +945,12 @@ export function reopenNodeById(
           now
         );
         updateRowStmt.run({
-          $id: child.id,
-          $projectId: projectId,
-          $status: restoredStatus,
-          $humanFeedback: reason,
-          $reviewHistory: JSON.stringify(nextHistory),
-          $updatedAt: now,
+          id: child.id,
+          projectId: projectId,
+          status: restoredStatus,
+          humanFeedback: reason,
+          reviewHistory: JSON.stringify(nextHistory),
+          updatedAt: now,
         });
       }
 
@@ -960,8 +960,8 @@ export function reopenNodeById(
           continue;
         }
         const childRows = childStatusStmt.all({
-          $projectId: projectId,
-          $parentId: desc.id,
+          projectId: projectId,
+          parentId: desc.id,
         });
         const isReopenedTarget = targetIdSet.has(desc.id);
         const derivedStatus: NodeStatus =
@@ -984,19 +984,19 @@ export function reopenNodeById(
             now
           );
           updateRowStmt.run({
-            $id: desc.id,
-            $projectId: projectId,
-            $status: derivedStatus,
-            $humanFeedback: '',
-            $reviewHistory: JSON.stringify(nextHistory),
-            $updatedAt: now,
+            id: desc.id,
+            projectId: projectId,
+            status: derivedStatus,
+            humanFeedback: '',
+            reviewHistory: JSON.stringify(nextHistory),
+            updatedAt: now,
           });
         } else if (derivedStatus !== desc.status) {
           updateModStatusStmt.run({
-            $id: desc.id,
-            $projectId: projectId,
-            $status: derivedStatus,
-            $updatedAt: now,
+            id: desc.id,
+            projectId: projectId,
+            status: derivedStatus,
+            updatedAt: now,
           });
         }
       }
@@ -1004,8 +1004,8 @@ export function reopenNodeById(
       let targetRestoredStatus: NodeStatus;
       if (existing.node_type === 'module' && descendants.length > 0) {
         const directChildren = childStatusStmt.all({
-          $projectId: projectId,
-          $parentId: existing.id,
+          projectId: projectId,
+          parentId: existing.id,
         });
         targetRestoredStatus =
           directChildren.length > 0
@@ -1030,12 +1030,12 @@ export function reopenNodeById(
       );
 
       updateRowStmt.run({
-        $id: existing.id,
-        $projectId: projectId,
-        $status: targetRestoredStatus,
-        $humanFeedback: reason,
-        $reviewHistory: JSON.stringify(nextTargetHistory),
-        $updatedAt: now,
+        id: existing.id,
+        projectId: projectId,
+        status: targetRestoredStatus,
+        humanFeedback: reason,
+        reviewHistory: JSON.stringify(nextTargetHistory),
+        updatedAt: now,
       });
     } finally {
       descendantsStmt.finalize();
@@ -1065,7 +1065,7 @@ function cascadeStartToDescendants(
 ): number {
   const selectStmt = database.prepare<
     { id: string; parent_id: string | null },
-    { $projectId: string; $rootNodeId: string }
+    { projectId: string; rootNodeId: string }
   >(
     `WITH RECURSIVE descendants(id, depth) AS (
        SELECT id, 1
@@ -1085,7 +1085,7 @@ function cascadeStartToDescendants(
 
   const updateStmt = database.prepare<
     unknown,
-    { $id: string; $projectId: string; $updatedAt: string }
+    { id: string; projectId: string; updatedAt: string }
   >(
     `UPDATE nodes
      SET status = 'in_progress',
@@ -1098,16 +1098,16 @@ function cascadeStartToDescendants(
 
   try {
     const planned = selectStmt.all({
-      $projectId: projectId,
-      $rootNodeId: rootNodeId,
+      projectId: projectId,
+      rootNodeId: rootNodeId,
     });
     updatedCount = planned.length;
 
     for (const child of planned) {
       updateStmt.run({
-        $id: child.id,
-        $projectId: projectId,
-        $updatedAt: now,
+        id: child.id,
+        projectId: projectId,
+        updatedAt: now,
       });
       if (child.parent_id) {
         touchedParents.add(child.parent_id);
@@ -1134,7 +1134,7 @@ function cascadeSubmitForReviewToDescendants(
 ): number {
   const selectStmt = database.prepare<
     { id: string; ai_report: string; review_history: string },
-    { $projectId: string; $rootNodeId: string }
+    { projectId: string; rootNodeId: string }
   >(
     `WITH RECURSIVE descendants(id, depth) AS (
        SELECT id, 1
@@ -1155,11 +1155,11 @@ function cascadeSubmitForReviewToDescendants(
   const updateStmt = database.prepare<
     unknown,
     {
-      $id: string;
-      $projectId: string;
-      $aiReport: string;
-      $reviewHistory: string;
-      $updatedAt: string;
+      id: string;
+      projectId: string;
+      aiReport: string;
+      reviewHistory: string;
+      updatedAt: string;
     }
   >(
     `UPDATE nodes
@@ -1173,8 +1173,8 @@ function cascadeSubmitForReviewToDescendants(
 
   try {
     const eligible = selectStmt.all({
-      $projectId: projectId,
-      $rootNodeId: rootNodeId,
+      projectId: projectId,
+      rootNodeId: rootNodeId,
     });
     const cascadeNote = `Submitted for review via parent "${parentTitle}".`;
 
@@ -1184,11 +1184,11 @@ function cascadeSubmitForReviewToDescendants(
       const nextAiReport = child.ai_report.trim() ? child.ai_report : cascadeNote;
 
       updateStmt.run({
-        $id: child.id,
-        $projectId: projectId,
-        $aiReport: nextAiReport,
-        $reviewHistory: JSON.stringify(nextHistory),
-        $updatedAt: now,
+        id: child.id,
+        projectId: projectId,
+        aiReport: nextAiReport,
+        reviewHistory: JSON.stringify(nextHistory),
+        updatedAt: now,
       });
     }
 
@@ -1304,10 +1304,10 @@ export function deleteNode(
 ): boolean {
   const existing = getNodeById(projectId, nodeId, database);
   const result = database
-    .query<unknown, { $id: string; $projectId: string }>(
+    .query<unknown, { id: string; projectId: string }>(
       'DELETE FROM nodes WHERE id = $id AND project_id = $projectId'
     )
-    .run({ $id: nodeId, $projectId: projectId });
+    .run({ id: nodeId, projectId: projectId });
 
   if (result.changes > 0) {
     if (existing?.parent_id) {
@@ -1465,7 +1465,7 @@ export function exportProjectBundle(
   return {
     format: 'vibedeck-project-export',
     schema_version: 1,
-    app_version: '0.1.4',
+    app_version: '0.1.5',
     exported_at: nowIso(),
     project: tree.project,
     groups: tree.groups,
@@ -1504,35 +1504,35 @@ export function importProjectBundle(
       .query<
         unknown,
         {
-          $id: string;
-          $name: string;
-          $summary: string;
-          $createdAt: string;
-          $updatedAt: string;
+          id: string;
+          name: string;
+          summary: string;
+          createdAt: string;
+          updatedAt: string;
         }
       >(
         `INSERT INTO projects (id, name, summary, created_at, updated_at)
          VALUES ($id, $name, $summary, $createdAt, $updatedAt)`
       )
       .run({
-        $id: targetProjectId,
-        $name: bundle.project.name,
-        $summary: bundle.project.summary ?? '',
-        $createdAt: bundle.project.created_at ?? now,
-        $updatedAt: bundle.project.updated_at ?? now,
+        id: targetProjectId,
+        name: bundle.project.name,
+        summary: bundle.project.summary ?? '',
+        createdAt: bundle.project.created_at ?? now,
+        updatedAt: bundle.project.updated_at ?? now,
       });
 
-    const groupExistsStmt = database.prepare<{ found: number }, { $id: string }>(
+    const groupExistsStmt = database.prepare<{ found: number }, { id: string }>(
       'SELECT 1 AS found FROM groups WHERE id = $id LIMIT 1'
     );
     const insertGroupStmt = database.prepare<
       unknown,
       {
-        $id: string;
-        $projectId: string;
-        $name: string;
-        $sortOrder: number;
-        $createdAt: string;
+        id: string;
+        projectId: string;
+        name: string;
+        sortOrder: number;
+        createdAt: string;
       }
     >(
       `INSERT INTO groups (id, project_id, name, sort_order, created_at)
@@ -1542,7 +1542,7 @@ export function importProjectBundle(
     const groupIdMap = new Map<string, string>();
     try {
       for (const group of bundle.groups) {
-        const collision = Boolean(groupExistsStmt.get({ $id: group.id }));
+        const collision = Boolean(groupExistsStmt.get({ id: group.id }));
         const targetGroupId =
           !idRemapped && !collision ? group.id : crypto.randomUUID();
         if (targetGroupId !== group.id) {
@@ -1550,11 +1550,11 @@ export function importProjectBundle(
         }
         groupIdMap.set(group.id, targetGroupId);
         insertGroupStmt.run({
-          $id: targetGroupId,
-          $projectId: targetProjectId,
-          $name: group.name,
-          $sortOrder: group.sort_order ?? 0,
-          $createdAt: group.created_at ?? now,
+          id: targetGroupId,
+          projectId: targetProjectId,
+          name: group.name,
+          sortOrder: group.sort_order ?? 0,
+          createdAt: group.created_at ?? now,
         });
       }
     } finally {
@@ -1562,30 +1562,30 @@ export function importProjectBundle(
       insertGroupStmt.finalize();
     }
 
-    const nodeExistsStmt = database.prepare<{ found: number }, { $id: string }>(
+    const nodeExistsStmt = database.prepare<{ found: number }, { id: string }>(
       'SELECT 1 AS found FROM nodes WHERE id = $id LIMIT 1'
     );
     const insertNodeStmt = database.prepare<
       unknown,
       {
-        $id: string;
-        $projectId: string;
-        $groupId: string | null;
-        $parentId: string | null;
-        $nodeType: NodeType;
-        $title: string;
-        $description: string;
-        $status: NodeStatus;
-        $previousStatus: NodeStatus | null;
-        $scopeFiles: string;
-        $rules: string;
-        $checklist: string;
-        $aiReport: string;
-        $humanFeedback: string;
-        $reviewHistory: string;
-        $sortOrder: number;
-        $createdAt: string;
-        $updatedAt: string;
+        id: string;
+        projectId: string;
+        groupId: string | null;
+        parentId: string | null;
+        nodeType: NodeType;
+        title: string;
+        description: string;
+        status: NodeStatus;
+        previousStatus: NodeStatus | null;
+        scopeFiles: string;
+        rules: string;
+        checklist: string;
+        aiReport: string;
+        humanFeedback: string;
+        reviewHistory: string;
+        sortOrder: number;
+        createdAt: string;
+        updatedAt: string;
       }
     >(
       `INSERT INTO nodes (
@@ -1602,7 +1602,7 @@ export function importProjectBundle(
     const nodeIdMap = new Map<string, string>();
     try {
       for (const node of bundle.nodes) {
-        const collision = Boolean(nodeExistsStmt.get({ $id: node.id }));
+        const collision = Boolean(nodeExistsStmt.get({ id: node.id }));
         const targetNodeId =
           !idRemapped && !collision ? node.id : crypto.randomUUID();
         if (targetNodeId !== node.id) {
@@ -1647,24 +1647,24 @@ export function importProjectBundle(
               : null;
 
           insertNodeStmt.run({
-            $id: targetNodeId,
-            $projectId: targetProjectId,
-            $groupId: targetGroupId,
-            $parentId: targetParentId,
-            $nodeType: node.node_type,
-            $title: node.title,
-            $description: node.description ?? '',
-            $status: node.status ?? 'planned',
-            $previousStatus: node.previous_status ?? null,
-            $scopeFiles: JSON.stringify(node.scope_files ?? []),
-            $rules: node.rules ?? '',
-            $checklist: JSON.stringify(node.checklist ?? []),
-            $aiReport: node.ai_report ?? '',
-            $humanFeedback: node.human_feedback ?? '',
-            $reviewHistory: JSON.stringify(node.review_history ?? []),
-            $sortOrder: node.sort_order ?? 0,
-            $createdAt: node.created_at ?? now,
-            $updatedAt: node.updated_at ?? now,
+            id: targetNodeId,
+            projectId: targetProjectId,
+            groupId: targetGroupId,
+            parentId: targetParentId,
+            nodeType: node.node_type,
+            title: node.title,
+            description: node.description ?? '',
+            status: node.status ?? 'planned',
+            previousStatus: node.previous_status ?? null,
+            scopeFiles: JSON.stringify(node.scope_files ?? []),
+            rules: node.rules ?? '',
+            checklist: JSON.stringify(node.checklist ?? []),
+            aiReport: node.ai_report ?? '',
+            humanFeedback: node.human_feedback ?? '',
+            reviewHistory: JSON.stringify(node.review_history ?? []),
+            sortOrder: node.sort_order ?? 0,
+            createdAt: node.created_at ?? now,
+            updatedAt: node.updated_at ?? now,
           });
           insertedOldIds.add(node.id);
         }

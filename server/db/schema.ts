@@ -75,7 +75,7 @@ function migrateNodesReviewHistory(db: Database): void {
 
     const updateStmt = db.prepare<
       unknown,
-      { $id: string; $reviewHistory: string; $humanFeedback: string }
+      { id: string; reviewHistory: string; humanFeedback: string }
     >(
       'UPDATE nodes SET review_history = $reviewHistory, human_feedback = $humanFeedback WHERE id = $id'
     );
@@ -149,9 +149,9 @@ function migrateNodesReviewHistory(db: Database): void {
         }
 
         updateStmt.run({
-          $id: row.id,
-          $reviewHistory: JSON.stringify(history),
-          $humanFeedback: nextHumanFeedback,
+          id: row.id,
+          reviewHistory: JSON.stringify(history),
+          humanFeedback: nextHumanFeedback,
         });
       }
     } finally {
@@ -190,12 +190,12 @@ function syncModuleStatuses(db: Database): void {
   const selectModules = db.prepare<{ id: string; status: NodeStatus }, []>(
     "SELECT id, status FROM nodes WHERE node_type = 'module'"
   );
-  const selectChildren = db.prepare<{ status: NodeStatus }, { $parentId: string }>(
+  const selectChildren = db.prepare<{ status: NodeStatus }, { parentId: string }>(
     'SELECT status FROM nodes WHERE parent_id = $parentId'
   );
   const updateModule = db.prepare<
     unknown,
-    { $id: string; $status: NodeStatus; $updatedAt: string }
+    { id: string; status: NodeStatus; updatedAt: string }
   >('UPDATE nodes SET status = $status, updated_at = $updatedAt WHERE id = $id');
 
   const runSync = db.transaction(() => {
@@ -204,16 +204,16 @@ function syncModuleStatuses(db: Database): void {
       let changed = false;
       const modules = selectModules.all();
       for (const mod of modules) {
-        const children = selectChildren.all({ $parentId: mod.id });
+        const children = selectChildren.all({ parentId: mod.id });
         if (children.length === 0) {
           continue;
         }
         const derived = deriveModuleStatus(children.map((c) => c.status));
         if (derived !== mod.status) {
           updateModule.run({
-            $id: mod.id,
-            $status: derived,
-            $updatedAt: now,
+            id: mod.id,
+            status: derived,
+            updatedAt: now,
           });
           changed = true;
         }
